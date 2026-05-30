@@ -13,7 +13,7 @@ over the standard Model Context Protocol stdio transport.
 ### With npx (recommended)
 
 ```bash
-npx -y @scom-it/rush-analytics-mcp
+npx -y @scom82/rush-analytics-mcp
 ```
 
 ### From source
@@ -46,7 +46,7 @@ A clear error is returned when you call any tool that makes an API request witho
   "mcpServers": {
     "rush-analytics": {
       "command": "npx",
-      "args": ["-y", "@scom-it/rush-analytics-mcp"],
+      "args": ["-y", "@scom82/rush-analytics-mcp"],
       "env": {
         "RUSH_ANALYTICS_API_KEY": "your-api-key-here"
       }
