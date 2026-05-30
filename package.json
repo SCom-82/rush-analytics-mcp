@@ -1,0 +1,53 @@
+{
+  "name": "@scom-it/rush-analytics-mcp",
+  "version": "1.0.0",
+  "description": "Unofficial MCP server for the Rush Analytics API v2 — Yandex/Google SERP top, Wordstat, search suggestions and rank tracking.",
+  "type": "module",
+  "main": "dist/index.js",
+  "bin": {
+    "rush-analytics-mcp": "dist/index.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "rush-analytics",
+    "seo",
+    "serp",
+    "wordstat",
+    "search-suggestions",
+    "rank-tracker",
+    "yandex",
+    "google"
+  ],
+  "author": "SCom-82",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SCom-82/rush-analytics-mcp.git"
+  },
+  "homepage": "https://github.com/SCom-82/rush-analytics-mcp#readme",
+  "bugs": {
+    "url": "https://github.com/SCom-82/rush-analytics-mcp/issues"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.1",
+    "zod": "^3.24.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.3",
+    "typescript": "^5.8.3"
+  }
+}
