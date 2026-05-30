@@ -3,10 +3,10 @@
 > **Unofficial** MCP server for [Rush Analytics](https://www.rush-analytics.ru) API v2.
 > Not affiliated with or endorsed by Rush Analytics.
 
-Exposes 9 MCP tools covering the 7 available Rush Analytics modules — Yandex/Google SERP Top-10
-parsing, Wordstat keyword frequencies, search suggestions, recurring rank tracking, indexation
-checks, Google Keyword Planner data, and AI answer tracking — over the standard Model Context
-Protocol stdio transport.
+Exposes **11 MCP tools** covering all 8 available Rush Analytics modules — Yandex/Google SERP Top-10
+parsing, Wordstat keyword frequencies, search suggestions, one-shot Fast Positions checks,
+recurring rank tracking, indexation checks, Google Keyword Planner data, and AI answer tracking —
+over the standard Model Context Protocol stdio transport.
 
 ## Installation
 
@@ -57,17 +57,19 @@ A clear error is returned when you call any tool that makes an API request witho
 
 ## Tools
 
-| Tool | API call | Balance cost | Description |
-|---|---|---|---|
-| `rush_modules` | None | Free | List available and unavailable modules. Works without API key. |
-| `rush_balance` | `GET /balance` | Free | Get remaining balance (fractional units). |
-| `rush_create_task` | `POST /create/{module}` | Yes | Generic: create a task in any available module. Returns `{id, type}`. |
-| `rush_get_result` | `GET /result/{module}/.../{id}` | Free | Poll a task once. Returns `{pending, result}`. Supports ranktracker `view`/`page`. |
-| `rush_wait_result` | Polling loop | Free | Poll until done or timeout. Returns `{pending, timedOut, waitedSec, result}`. |
-| `rush_top10` | create top10 + optional wait | Yes | Top-10 SERP parsing for Yandex or Google. |
-| `rush_wordstat` | create wordstat + optional wait | Yes | Yandex Wordstat keyword frequencies. |
-| `rush_suggest` | create suggest + optional wait | Yes | Search suggestions (Yandex/Google/YouTube autocomplete). |
-| `rush_ranktracker` | create ranktracker (create-only) | Yes | **Recurring** rank monitoring project. See warning below. |
+| # | Tool | API call | Balance cost | Description |
+|---|---|---|---|---|
+| 1 | `rush_modules` | None | Free | List all 8 available / 12 unavailable modules. Works without API key. |
+| 2 | `rush_balance` | `GET /balance` | Free | Get remaining balance (fractional units). |
+| 3 | `rush_status` | `GET /status/{type}/{id}` | Free | Check task status by type+id. Returns `{id, status, resulturl}`. |
+| 4 | `rush_create_task` | `POST /create/{module}` | Yes | Generic: create a task in any available module. Returns `{id, type}`. |
+| 5 | `rush_get_result` | `GET /result/...` | Free | Poll a task once. Smart routing for ranktracker (11 views) and ai-results-tracker (4 views). |
+| 6 | `rush_wait_result` | Polling loop | Free | Poll until done or timeout. Returns `{pending, timedOut, waitedSec, result}`. |
+| 7 | `rush_top10` | create top10 + optional wait | Yes | Top-10 SERP parsing for Yandex or Google. |
+| 8 | `rush_wordstat` | create wordstat + optional wait | Yes | Yandex Wordstat keyword frequencies. |
+| 9 | `rush_suggest` | create suggest + optional wait | Yes | Search suggestions (Yandex/Google/YouTube autocomplete). |
+| 10 | `rush_fpp` | create fpp + optional wait | Yes | Fast Positions — one-shot rank check for a URL. |
+| 11 | `rush_ranktracker` | create ranktracker (create-only) | Yes | **Recurring** rank monitoring project. See warning below. |
 
 ### Rank Tracker warning
 
@@ -77,31 +79,34 @@ Make sure you intend to set up ongoing monitoring before calling this tool.
 
 Retrieve accumulated data with `rush_get_result(module="ranktracker", view="dynamic", id=<id>, page=1)`.
 
-Available views: `dynamic` | `visibility` | `positions_history` | `urls_history` |
-`snippets_history` | `competitors` | `competitors_visibility` | `competitors_leaders` |
-`competitors_positions` | `regions` | `compare_regions`.
+Available views (11):
+`dynamic` | `visibility` | `positions_history` | `urls_history` | `snippets_history` |
+`competitors` | `competitors_visibility` | `competitors_leaders` | `competitors_positions` |
+`regions` | `compare_regions`.
 
 ## Available vs unavailable modules
 
-Rush Analytics exposes **7 modules** via the `/apiv2` endpoint. Other modules visible in the UI
+Rush Analytics exposes **8 modules** via the `/apiv2` endpoint. Other modules visible in the UI
 are not available through the API (they return `"Unknown API function"`).
 
-### Available (7)
+### Available (8)
 
-| Slug | Type | Description |
-|---|---|---|
-| `top10` | 2 | SERP Top-10 parsing (Yandex/Google) |
-| `wordstat` | 4 | Yandex Wordstat search volumes |
-| `suggest` | 7 | Search suggestions (autocomplete) |
-| `ranktracker` | 3 | Recurring rank position monitoring |
-| `indexation` | 5 | Indexation check (via generic `rush_create_task`) |
-| `adwords` | 15 | Google Keyword Planner data (via generic `rush_create_task`) |
-| `ai-results-tracker` | 32 | AI answer tracker (via generic `rush_create_task`) |
+| Slug | Type | Typed tool | Description |
+|---|---|---|---|
+| `fpp` | 1 | `rush_fpp` | Fast Positions — one-shot rank check |
+| `top10` | 2 | `rush_top10` | SERP Top-10 parsing (Yandex/Google) |
+| `ranktracker` | 3 | `rush_ranktracker` | Recurring rank position monitoring |
+| `wordstat` | 4 | `rush_wordstat` | Yandex Wordstat search volumes |
+| `indexation` | 5 | `rush_create_task` | Indexation check |
+| `suggest` | 7 | `rush_suggest` | Search suggestions (autocomplete) |
+| `adwords` | 15 | `rush_create_task` | Google Keyword Planner data |
+| `ai-results-tracker` | 32 | `rush_create_task` | AI answer tracker (brand visibility in LLM answers) |
 
 ### Not available on apiv2
 
 `clustering`, `textanalyzer`, `whois`, `metascanner`, `serm`, `serp-monitor`, `site-audit`,
-`backlink-spam`, `backlink-stats`, `webarchive-*` — all return `"Unknown API function"`.
+`backlink-spam`, `backlink-stats`, `webarchive-search`, `webarchive-spam`, `webarchive-recovery` —
+all return `"Unknown API function"`.
 
 ## Usage pattern
 
@@ -109,9 +114,12 @@ Rush Analytics follows a **create → poll → result** async pattern:
 
 ```
 1. Create a task:
-   rush_top10 / rush_wordstat / rush_suggest / rush_create_task → {id, type}
+   rush_top10 / rush_wordstat / rush_suggest / rush_fpp / rush_create_task → {id, type}
 
-2. Poll for the result:
+2. Check status (lightweight):
+   rush_status(type=<module type>, id=<id>) → {status: "Parsing" | "Done", resulturl}
+
+3. Get the result:
    rush_wait_result  — waits in-process (up to maxWaitSec, hard-capped at 540s)
      OR
    rush_get_result   — single poll, repeat manually when pending=true
@@ -123,6 +131,32 @@ in a later turn.
 Pro accounts have **1 concurrent thread**. Sending a second `create` while one is running returns
 `"No more free API threads"` — wait for the first task to finish before creating another.
 
+## Result routing for ranktracker and ai-results-tracker
+
+### ranktracker — 11 views
+
+```
+GET /result/ranktracker/{view}/{id}/{page}?apikey=…[&periodStart=YYYY-MM-DD&periodEnd=YYYY-MM-DD]
+```
+
+Use `view` parameter in `rush_get_result`/`rush_wait_result`:
+`dynamic` | `visibility` | `positions_history` | `urls_history` | `snippets_history` |
+`competitors` | `competitors_visibility` | `competitors_leaders` | `competitors_positions` |
+`regions` | `compare_regions`
+
+Default: `view="dynamic"`, `page=1`.
+
+### ai-results-tracker — 4 endpoints
+
+Use `view` parameter:
+
+| view | Endpoint |
+|---|---|
+| `brand` (default) | `GET /result/ai-results-tracker/brand/{id}` |
+| `sources` | `GET /result/ai-results-tracker/sources/{id}` |
+| `competitors_brands` | `GET /result/ai-results-tracker/competitors/brands/{id}` |
+| `competitors_domains` | `GET /result/ai-results-tracker/competitors/domains/{id}` |
+
 ## Timeout behaviour
 
 - **Per-request HTTP timeout:** controlled by `RUSH_ANALYTICS_HTTP_TIMEOUT_MS` (default 30s).
@@ -130,7 +164,17 @@ Pro accounts have **1 concurrent thread**. Sending a second `create` while one i
 - **Polling hard cap:** `maxWaitSec` is silently capped at 540 seconds to prevent MCP client
   connection timeouts. If the cap is hit, the response includes `"note": "maxWaitSec was capped to 540s"`.
 
-## Yandex region IDs (common)
+## Region / language reference endpoints
+
+Use these Rush Analytics HTML pages to look up region ids, country codes, and language codes:
+
+- **Yandex regions:** <https://www.rush-analytics.ru/apiRegionsYandex.php>
+- **Google regions:** <https://www.rush-analytics.ru/apiRegionsGoogle.php>
+- **Languages:** <https://www.rush-analytics.ru/apiLanguages.php>
+- **AI-results-tracker countries:** <https://www.rush-analytics.ru/apiAIResultsTrackerCountries.php>
+- **AI-results-tracker languages:** <https://www.rush-analytics.ru/apiAIResultsTrackerLanguages.php>
+
+### Common Yandex region IDs
 
 | ID | Region |
 |---|---|
@@ -139,8 +183,6 @@ Pro accounts have **1 concurrent thread**. Sending a second `create` while one i
 | 51 | Samara |
 | 54 | Yekaterinburg |
 
-Full region list: <https://app.rush-analytics.ru/apiRegionsYandex.php>
-
 ## Official docs
 
 - API reference: <https://www.rush-analytics.ru/api>
@@ -148,4 +190,4 @@ Full region list: <https://app.rush-analytics.ru/apiRegionsYandex.php>
 
 ---
 
-*This is an unofficial community wrapper. Not affiliated with Rush Analytics.*
+*This is an unofficial community wrapper. MIT License. Not affiliated with Rush Analytics.*

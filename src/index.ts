@@ -7,7 +7,7 @@ import { registerCoreTools } from "./tools/core.js";
 
 const server = new McpServer({
   name: "rush-analytics-mcp",
-  version: "1.0.0",
+  version: "1.1.0",
 });
 
 // Client is constructed unconditionally — the API key is validated lazily
