@@ -19,6 +19,12 @@ export interface GetResultOptions {
   periodStart?: string;
   /** Filter end date (YYYY-MM-DD), passed as query param. */
   periodEnd?: string;
+  /**
+   * Competitor domain, passed as query param.
+   * Required for ranktracker view "competitors_positions" (API returns 400 without it).
+   * Ignored for all other views/modules.
+   */
+  competitor?: string;
 }
 
 /** Maximum allowed value for maxWaitSec — guards against MCP-client timeouts (~10 min). */
@@ -166,6 +172,8 @@ export class RushApiClient {
     const params: Record<string, string | undefined> = {};
     if (opts?.periodStart) params["periodStart"] = opts.periodStart;
     if (opts?.periodEnd) params["periodEnd"] = opts.periodEnd;
+    // competitor is only meaningful for ranktracker view=competitors_positions
+    if (opts?.competitor) params["competitor"] = opts.competitor;
     return this.request("GET", path, Object.keys(params).length ? { params } : undefined);
   }
 

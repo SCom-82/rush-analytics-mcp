@@ -1,7 +1,7 @@
 {
   "name": "@scom82/rush-analytics-mcp",
-  "version": "1.1.0",
-  "description": "Unofficial MCP server for the Rush Analytics API v2 — 11 tools covering all 8 available modules: SERP top, Wordstat, suggestions, Fast Positions, rank tracking, indexation, adwords, AI answer tracking.",
+  "version": "1.2.0",
+  "description": "Unofficial MCP server for the Rush Analytics API v2 — 14 tools, 100% API coverage: SERP top, Wordstat, suggestions, Fast Positions, rank tracking, indexation, adwords, AI answer tracking, GDS aggregates.",
   "type": "module",
   "main": "dist/index.js",
   "bin": {

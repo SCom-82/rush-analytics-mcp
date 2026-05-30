@@ -201,7 +201,10 @@ export function registerCoreTools(server: McpServer, client: RushApiClient) {
       "Only the 8 modules in `available` have working /create endpoints on apiv2. " +
       "Modules in `unavailable` return \"Unknown API function\" — do not create tasks for them. " +
       "Create typed tasks with rush_top10/rush_wordstat/rush_suggest/rush_fpp/rush_ranktracker; " +
-      "use rush_create_task for indexation/adwords/ai-results-tracker.",
+      "use rush_create_task for indexation/adwords/ai-results-tracker. " +
+      "Service tools: rush_balance (check balance), rush_status (task status by type+id), " +
+      "rush_projectids (list project ids by type, free), rush_update_ranktracker (force-refresh ranktracker project, may charge balance), " +
+      "rush_gds (Looker Studio aggregated views for ranktracker, read-only).",
     {},
     async () =>
       json({
@@ -289,12 +292,14 @@ export function registerCoreTools(server: McpServer, client: RushApiClient) {
       "  Valid views (11): dynamic | visibility | positions_history | urls_history | snippets_history | ",
       "  competitors | competitors_visibility | competitors_leaders | competitors_positions | regions | compare_regions. ",
       "  Default view: dynamic, default page: 1. ",
+      "  IMPORTANT: view=\"competitors_positions\" requires `competitor` (competitor domain) — API returns 400 without it. ",
       "AI-results-tracker: use view to select endpoint — ",
       "  brand (default) → /result/ai-results-tracker/brand/{id} | ",
       "  sources → /result/ai-results-tracker/sources/{id} | ",
       "  competitors_brands → /result/ai-results-tracker/competitors/brands/{id} | ",
       "  competitors_domains → /result/ai-results-tracker/competitors/domains/{id}. ",
-      "Optional periodStart/periodEnd (YYYY-MM-DD) filter date range for ranktracker and ai-results-tracker.",
+      "Optional periodStart/periodEnd (YYYY-MM-DD) filter date range for ranktracker and ai-results-tracker. ",
+      "Optional competitor (domain string) — REQUIRED for ranktracker view=\"competitors_positions\"; ignored for all other views.",
     ].join(""),
     {
       module: moduleEnum,
@@ -308,8 +313,22 @@ export function registerCoreTools(server: McpServer, client: RushApiClient) {
       page: z.number().int().optional().describe("For ranktracker paginated results (default 1)."),
       periodStart: z.string().optional().describe("Filter start date (YYYY-MM-DD)."),
       periodEnd:   z.string().optional().describe("Filter end date (YYYY-MM-DD)."),
+      competitor: z
+        .string()
+        .optional()
+        .describe(
+          "Competitor domain (e.g. \"competitor.ru\"). REQUIRED for ranktracker view=\"competitors_positions\" — " +
+          "API returns 400 without it. Ignored for all other views."
+        ),
     },
-    async ({ module, id, view, page, periodStart, periodEnd }) => {
+    async ({ module, id, view, page, periodStart, periodEnd, competitor }) => {
+      // Guard: ranktracker competitors_positions requires competitor param
+      if (module === "ranktracker" && (view ?? "dynamic") === "competitors_positions" && !competitor) {
+        return validationError(
+          "ranktracker view 'competitors_positions' requires `competitor` (competitor domain). " +
+          "Example: competitor=\"example.ru\""
+        );
+      }
       const pathOrError = buildResultPathV3(module, id, view, page);
       if (typeof pathOrError === "object") {
         return validationError(pathOrError.error);
@@ -317,6 +336,10 @@ export function registerCoreTools(server: McpServer, client: RushApiClient) {
       const params: Record<string, string | undefined> = {};
       if (periodStart) params["periodStart"] = periodStart;
       if (periodEnd)   params["periodEnd"]   = periodEnd;
+      // competitor passed only for competitors_positions
+      if (competitor && module === "ranktracker" && (view ?? "dynamic") === "competitors_positions") {
+        params["competitor"] = competitor;
+      }
       const r = await client.request(
         "GET",
         pathOrError,
@@ -334,7 +357,8 @@ export function registerCoreTools(server: McpServer, client: RushApiClient) {
       "Returns the final result plus {waitedSec, timedOut, pending}. ",
       `Hard-capped at ${MAX_WAIT_SEC}s. `,
       "For long-running tasks (large top10 sets, ranktracker data accumulation) prefer async: create → rush_get_result later. ",
-      "Module-specific result routing (ranktracker 11 views, ai-results-tracker 4 views) applies here too — use `view` if needed.",
+      "Module-specific result routing (ranktracker 11 views, ai-results-tracker 4 views) applies here too — use `view` if needed. ",
+      "IMPORTANT: ranktracker view=\"competitors_positions\" requires `competitor` (competitor domain) — API returns 400 without it.",
     ].join(""),
     {
       module: moduleEnum,
@@ -351,12 +375,33 @@ export function registerCoreTools(server: McpServer, client: RushApiClient) {
         .number()
         .optional()
         .describe(`Max total wait in seconds (default 120, hard cap ${MAX_WAIT_SEC})`),
+      competitor: z
+        .string()
+        .optional()
+        .describe(
+          "Competitor domain (e.g. \"competitor.ru\"). REQUIRED for ranktracker view=\"competitors_positions\" — " +
+          "API returns 400 without it. Ignored for all other views."
+        ),
     },
-    async ({ module, id, view, page, intervalSec, maxWaitSec }) => {
+    async ({ module, id, view, page, intervalSec, maxWaitSec, competitor }) => {
+      // Guard: ranktracker competitors_positions requires competitor param
+      if (module === "ranktracker" && (view ?? "dynamic") === "competitors_positions" && !competitor) {
+        return validationError(
+          "ranktracker view 'competitors_positions' requires `competitor` (competitor domain). " +
+          "Example: competitor=\"example.ru\""
+        );
+      }
       const pathOrError = buildResultPathV3(module, id, view, page);
       if (typeof pathOrError === "object") {
         return validationError(pathOrError.error);
       }
+      // Build extra query params (competitor only for competitors_positions)
+      const extraParams: Record<string, string | undefined> = {};
+      if (competitor && module === "ranktracker" && (view ?? "dynamic") === "competitors_positions") {
+        extraParams["competitor"] = competitor;
+      }
+      const hasExtra = Object.keys(extraParams).length > 0;
+
       // For wait_result we use a custom polling loop that reuses the pre-built path.
       const effectiveMax = clampWait(maxWaitSec, 120);
       const cappedWait = (maxWaitSec ?? 120) > MAX_WAIT_SEC;
@@ -365,7 +410,7 @@ export function registerCoreTools(server: McpServer, client: RushApiClient) {
       let waited = 0;
       let lastResult: { status: number; data: unknown; pending: boolean } | undefined;
       while (true) {
-        lastResult = await client.request("GET", pathOrError);
+        lastResult = await client.request("GET", pathOrError, hasExtra ? { params: extraParams } : undefined);
         if (!lastResult.pending) {
           return json({
             pending: false,
@@ -745,6 +790,97 @@ export function registerCoreTools(server: McpServer, client: RushApiClient) {
           "Available views: dynamic | visibility | positions_history | urls_history | snippets_history | " +
           "competitors | competitors_visibility | competitors_leaders | competitors_positions | regions | compare_regions.",
       });
+    }
+  );
+
+  // ── rush_projectids ───────────────────────────────────────────────────────
+  server.tool(
+    "rush_projectids",
+    [
+      "Get a list of project ids, optionally filtered by module type. GET /projectids. ",
+      "Free / no balance spent. Read-only. Works without specifying projecttype (returns all projects). ",
+      "Useful for: 'find all my ranktracker projects to force-update or read results'. ",
+      "projecttype values: 1=fpp, 2=top10, 3=ranktracker, 4=wordstat, 5=indexation, 7=suggest, 15=adwords, 32=ai-results-tracker.",
+    ].join(""),
+    {
+      projecttype: z
+        .union([
+          z.literal(1),   // fpp
+          z.literal(2),   // top10
+          z.literal(3),   // ranktracker
+          z.literal(4),   // wordstat
+          z.literal(5),   // indexation
+          z.literal(7),   // suggest
+          z.literal(15),  // adwords
+          z.literal(32),  // ai-results-tracker
+        ])
+        .optional()
+        .describe(
+          "Optional numeric module type filter: 1=fpp, 2=top10, 3=ranktracker, 4=wordstat, " +
+          "5=indexation, 7=suggest, 15=adwords, 32=ai-results-tracker. Omit to get all projects."
+        ),
+    },
+    async ({ projecttype }) => {
+      const params: Record<string, number | undefined> = {};
+      if (projecttype !== undefined) params["projecttype"] = projecttype;
+      const r = await client.request(
+        "GET",
+        "/projectids",
+        Object.keys(params).length ? { params } : undefined
+      );
+      return json(r.data);
+    }
+  );
+
+  // ── rush_update_ranktracker ───────────────────────────────────────────────
+  server.tool(
+    "rush_update_ranktracker",
+    [
+      "Force-refresh (re-parse) an existing Rank Tracker project by id. POST /update/ranktracker. ",
+      "This is NOT creating or editing a project — it triggers an unscheduled data collection run ",
+      "for an already-existing ranktracker project. ",
+      "⚠️ WARNING: This operation MAY charge balance — an unscheduled collection is billed at the project's rate. ",
+      "Use with caution and only when you explicitly need fresh data outside the regular schedule. ",
+      "Returns the API response (typically confirmation or error).",
+    ].join(""),
+    {
+      projectId: z
+        .number()
+        .int()
+        .describe("Id of the existing ranktracker project to force-refresh"),
+    },
+    async ({ projectId }) => {
+      const r = await client.request("POST", "/update/ranktracker", {
+        body: { projectId },
+      });
+      return json(r.data);
+    }
+  );
+
+  // ── rush_gds ──────────────────────────────────────────────────────────────
+  server.tool(
+    "rush_gds",
+    [
+      "Get aggregated Looker Studio (Google Data Studio) data for a Rank Tracker project. ",
+      "GET /gds/{view}/{projectid}. Read-only. Only works for ranktracker projects. ",
+      "Returns pre-aggregated summaries — useful for reports without manual pagination of /result/ranktracker/*. ",
+      "Available views (5): positions | visibility | tops | competitors_visibility | schema. ",
+      "NOTE: this view enum is separate from the 11 ranktracker views used in rush_get_result — do not mix them up.",
+    ].join(""),
+    {
+      view: z
+        .enum(["positions", "visibility", "tops", "competitors_visibility", "schema"])
+        .describe(
+          "GDS view: positions | visibility | tops | competitors_visibility | schema. " +
+          "This enum is distinct from the 11 ranktracker views in rush_get_result."
+        ),
+      projectid: z
+        .union([z.number(), z.string()])
+        .describe("Ranktracker project id"),
+    },
+    async ({ view, projectid }) => {
+      const r = await client.request("GET", `/gds/${view}/${projectid}`);
+      return json(r.data);
     }
   );
 }
