@@ -138,6 +138,8 @@ rush_gds(view="positions", projectid=<ranktracker-project-id>)
 
 Read-only, only works for ranktracker projects.
 
+**Known issue:** `view="positions"` (`GET /gds/positions/{id}`) may time out — this is a known instability on the Rush Analytics API side, not a package bug; the other 4 views (`visibility`, `tops`, `competitors_visibility`, `schema`) work reliably.
+
 ## Available vs unavailable modules
 
 Rush Analytics exposes **8 modules** via the `/apiv2` endpoint. Other modules visible in the UI
