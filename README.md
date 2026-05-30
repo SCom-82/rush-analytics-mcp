@@ -61,7 +61,7 @@ A clear error is returned when you call any tool that makes an API request witho
 |---|---|---|---|---|
 | 1 | `rush_modules` | None | Free | List all 8 available / 12 unavailable modules. Works without API key. |
 | 2 | `rush_balance` | `GET /balance` | Free | Get remaining balance (fractional units). |
-| 3 | `rush_status` | `GET /status/{type}/{id}` | Free | Check task status by type+id. Returns `{id, status, resulturl}`. |
+| 3 | `rush_status` | `GET /status/{type}/{id}` | Free | Check task status by type+id. Returns `{id, status, resulturl}`. **Warning:** `resulturl` contains your API key in the query string — do not share or publish this URL. |
 | 4 | `rush_create_task` | `POST /create/{module}` | Yes | Generic: create a task in any available module. Returns `{id, type}`. |
 | 5 | `rush_get_result` | `GET /result/...` | Free | Poll a task once. Smart routing for ranktracker (11 views) and ai-results-tracker (4 views). |
 | 6 | `rush_wait_result` | Polling loop | Free | Poll until done or timeout. Returns `{pending, timedOut, waitedSec, result}`. |
