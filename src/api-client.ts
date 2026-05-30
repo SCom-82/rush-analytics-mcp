@@ -132,14 +132,19 @@ export class RushApiClient {
       }
     }
 
-    if (!response.ok) {
+    // Check pending BEFORE throwing on !response.ok.
+    // Rush Analytics returns HTTP 400 (not 200) while a task is still running —
+    // the body contains "Project is not in done status". We must detect this state
+    // before treating a non-2xx status as a hard error, otherwise polling never works.
+    const pendingFlag = isPending(data);
+    if (!response.ok && !pendingFlag) {
       // Log path + status only — do NOT include the full URL (it contains apikey in the query string).
       const errorBody =
         typeof data === "object" && data !== null ? JSON.stringify(data, null, 2) : String(data);
       throw new Error(`HTTP ${response.status} on ${path}: ${errorBody}`);
     }
 
-    return { status: response.status, data, pending: isPending(data) };
+    return { status: response.status, data, pending: pendingFlag };
   }
 
   /** POST /create/{module} with arbitrary params. Returns {id, type}. */
